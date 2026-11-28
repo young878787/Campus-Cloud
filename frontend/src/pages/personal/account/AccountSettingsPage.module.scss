@@ -515,6 +515,9 @@
 
 .aboutGrid {
   display: grid;
+  /* 窄螢幕單欄也要 minmax(0, …)：預設的 auto 欄寬會被卡片裡不能斷行的長字（THIRD_PARTY_NOTICES.md）撐開，
+     390px 寬時整頁出現水平捲動 */
+  grid-template-columns: minmax(0, 1fr);
   gap: $spacing-24;
   align-items: start;
 
