@@ -851,8 +851,9 @@ export default function AdminPage() {
       {modalPresence.open && (
         <UserModal
           /* 每次開啟換一個 key：離場動畫（150ms）還沒播完就再按「新增使用者」時，
-             同一個元件會被沿用，上次填的 Email／姓名／角色就殘留在表單裡 */
-          key={modalPresence.item.seq}
+             同一個元件會被沿用，上次填的 Email／姓名／角色就殘留在表單裡。
+             加前綴：跟下面的註冊設定是兄弟，序號都從 1 起算，兩個同時在（一個正在離場）時 key 會撞 */
+          key={`user-${modalPresence.item.seq}`}
           mode={modalPresence.item.mode}
           user={modalPresence.item.user}
           isSelf={Boolean(currentUser?.id) && modalPresence.item.user?.id === currentUser.id}
@@ -866,7 +867,7 @@ export default function AdminPage() {
 
       {registrationSettingsPresence.open && (
         <RegistrationSettingsDialog
-          key={registrationSettingsPresence.item}
+          key={`registration-${registrationSettingsPresence.item}`}
           policy={registrationPolicy}
           saving={policySaving}
           closing={registrationSettingsPresence.closing}
