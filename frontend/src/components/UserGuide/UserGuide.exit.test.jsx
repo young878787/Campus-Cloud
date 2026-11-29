@@ -99,3 +99,17 @@ test("導覽是 aria-modal 對話框：按 Esc 等同「跳過導覽」，關閉
   expect(buttonByText("UserGuide.skipButton")).toBeUndefined();
   expect(formOpen()).toBe(false);
 });
+
+test("焦點在會擋按鍵冒泡的區塊（AI 助手）裡時，按 Esc 一樣關閉導覽（Bombadil B7）", async () => {
+  await openGuide();
+  /* AI 助手的根元素在 onKeyDown 對所有按鍵 stopPropagation（不讓底下對話框被一起關掉），開啟時焦點在它的輸入框 */
+  const assistant = document.createElement("div");
+  assistant.addEventListener("keydown", (event) => event.stopPropagation());
+  const input = document.createElement("input");
+  assistant.append(input);
+  document.body.append(assistant);
+  input.focus();
+
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(buttonByText("UserGuide.skipButton")).toBeUndefined();
+});

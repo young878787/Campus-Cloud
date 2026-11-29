@@ -778,7 +778,8 @@ export default function UserGuide() {
     return () => window.removeEventListener(USER_GUIDE_START_EVENT, handleStart);
   }, []);
 
-  /* 導覽是 aria-modal 對話框：Esc 等同「跳過導覽」（同 Modal 的慣例） */
+  /* 導覽是 aria-modal 對話框：Esc 等同「跳過導覽」（同 Modal 的慣例）。
+     掛在捕獲階段：導覽蓋在最上層，焦點卻可能在 AI 助手裡，助手會擋掉按鍵冒泡，冒泡階段收不到（Bombadil B7） */
   const completeRef = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -786,8 +787,8 @@ export default function UserGuide() {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       completeRef.current?.({ dismissed: true });
     };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
   }, [open]);
 
   if (!guide) return null;
