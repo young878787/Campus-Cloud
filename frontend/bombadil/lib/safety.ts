@@ -31,13 +31,20 @@ export const danger = extract((s) => {
   /*
    * 跟上一個 state 比：危險元素的位置沒變，才代表版面已經停下來（見 safeClicks、explore.ts 的 settle）。
    * 連續 5 個 state 都在動（例如一直變動的元素）就當作停下，避免探索卡死；這時仍有 L3 兜底。
+   * 視窗大小改變後 1 秒內一律當作還在動（G8 的 SetViewport）：側欄滑入、版面重排會連續動超過 5 個 state，
+   * 上面的退路會放行過期座標，實測在首頁點「查看完整資訊」點到旁邊機器的「啟動並進入」。
    */
   const w: any = s.window;
   const sig = rects.map((r) => [r.x, r.y, r.w, r.h].map(Math.round).join(",")).join(";");
   const same = w.__bbDangerSig === sig;
   w.__bbDangerSig = sig;
   w.__bbUnsettled = same ? 0 : (w.__bbUnsettled ?? 0) + 1;
-  const settled = same || w.__bbUnsettled > 5;
+  const size = `${s.window.innerWidth}x${s.window.innerHeight}`;
+  if (w.__bbSize !== size) {
+    w.__bbSize = size;
+    w.__bbResizedAt = Date.now();
+  }
+  const settled = (same || w.__bbUnsettled > 5) && Date.now() - w.__bbResizedAt > 1000;
   return {
     rects,
     settled,

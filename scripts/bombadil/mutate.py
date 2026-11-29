@@ -14,7 +14,7 @@ import argparse
 import json
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -33,6 +33,8 @@ class Mutation:
     exit_early: bool = True
     # 要先走到特定畫面才觸發的 mutation 給較長的時間（預設用 --time）
     time: str | None = None
+    # 同一個檔案裡還要一起改的地方 [(old, new), ...]
+    extra: list[tuple[str, str]] = field(default_factory=list)
 
 
 MUTATIONS = [
@@ -126,16 +128,131 @@ MUTATIONS = [
         "    setDialogPreset({ source: toDialogKey(conn.source), target: toDialogKey(conn.target) });",
         "拉線後先畫上連線，寫入沒成功（取消或被拒）也不移除（F3′／F6）",
     ),
+    Mutation(
+        "missing-download-fixture", "noUnexpectedClientErrors", "student", "frontend/bombadil/lib/fixtures.ts",
+        "/template-manual\\/[^\\/]+\\/download$/",
+        "/template-manual\\/[^\\/]+\\/download-disabled$/",
+        "拿掉範本手冊下載的 fixture，打到真後端回 403（G4）",
+        time="6m",  # 要走到機器詳情頁、點到手冊的下載鈕
+    ),
+    Mutation(
+        "self-connect", "noSelfConnection", "firewall", "frontend/src/pages/network/firewall/FirewallPage.jsx",
+        "    (conn) => Boolean(conn?.source && conn?.target && conn.source !== conn.target),",
+        "    (conn) => Boolean(conn?.source && conn?.target),",
+        "拉線允許自己連自己（拿掉 isValidConnection 的判斷，F3）",
+        # onConnect 裡還有同樣的判斷：只拿掉 isValidConnection 時對話框不會開，要兩處一起拿掉
+        extra=[("    if (!conn?.source || !conn?.target || conn.source === conn.target) return;",
+                "    if (!conn?.source || !conn?.target) return;")],
+    ),
+    Mutation(
+        "prefill-swapped", "connectionPrefill", "firewall", "frontend/src/pages/network/firewall/FirewallPage.jsx",
+        "    setDialogPreset({ source: toDialogKey(conn.source), target: toDialogKey(conn.target) });",
+        "    setDialogPreset({ source: toDialogKey(conn.target), target: toDialogKey(conn.source) });",
+        "拉線開出的對話框把來源與目標對調（F5）",
+    ),
+    Mutation(
+        "delete-key", "deleteKeyKeepsElements", "firewall", "frontend/src/pages/network/firewall/FirewallPage.jsx",
+        "              deleteKeyCode={null}",
+        '              deleteKeyCode={["Delete", "Backspace"]}',
+        "按 Delete／Backspace 會刪掉選取的節點或連線（F7）",
+    ),
+    Mutation(
+        "lock-ignored", "lockedNodesStay", "firewall", "frontend/src/pages/network/firewall/FirewallPage.jsx",
+        "    setNodes(nextNodes);",
+        "    setNodes(nextNodes.map((n) => ({ ...n, draggable: true })));",
+        "每個節點都設 draggable: true，Controls 鎖定後仍拖得動（F8）",
+    ),
+    Mutation(
+        "console-error", "noConsoleErrors", "student", "frontend/src/components/Sidebar/Sidebar.jsx",
+        '            <span className={styles.brandText}>SkyLab</span>',
+        '            <span ref={() => console.error("mutation: console-error")} className={styles.brandText}>SkyLab</span>',
+        "側欄掛載時寫一筆 console.error（G2）",
+    ),
+    Mutation(
+        "loading-forever", "loadingFinishes", "student", "frontend/bombadil/lib/guard.ts",
+        '            return json(typeof f.body === "function" ? f.body(url) : f.body, 200);',
+        '            if (url.pathname === "/api/v1/resources/my") return new w.Promise(() => {});\n'
+        '            return json(typeof f.body === "function" ? f.body(url) : f.body, 200);',
+        "「我的機器」的 fixture 永遠不回應，頁面一直停在載入中（G6）",
+    ),
+    Mutation(
+        "cancel-confirms", "confirmCancelNoWrite", "admin", "frontend/src/components/ConfirmDialog/ConfirmProvider.jsx",
+        '<button type="button" className={styles.btnSecondary} onClick={() => close(false)}>',
+        '<button type="button" className={styles.btnSecondary} onClick={() => close(true)}>',
+        "確認框的取消鈕變成確認（G7）",
+        exit_early=False,  # 送出的寫入也會讓 noWriteAttempted 違反；跑滿時間確認 G7 也有抓到
+    ),
+    Mutation(
+        "anon-dashboard", "anonNoDashboard", "anon", "frontend/src/App.jsx",
+        "      {user ? (",
+        "      {true ? (",
+        "未登入也進得了登入後的版面（拿掉 App.jsx 的登入分支，S3）",
+        exit_early=False,  # 沒有使用者資料時頁面可能先丟例外；跑滿時間確認 S3 也有抓到
+    ),
+    Mutation(
+        "page-overflow", "noHorizontalOverflow", "student", "frontend/src/components/PageHeader/PageHeader.jsx",
+        "    <div className={styles.pageHeader}>",
+        "    <div className={styles.pageHeader} style={{ minWidth: 600 }}>",
+        "頁首固定至少 600px 寬，手機寬度會出現水平捲動（G8）",
+        time="6m",  # 要等隨機切到手機寬度
+    ),
+    Mutation(
+        "power-menu-status", "powerMenuMatchesStatus", "student", "frontend/src/components/PowerMenu/PowerMenu.jsx",
+        'needs: "stopped", tone: "ok"',
+        'needs: "poweredOn", tone: "ok"',
+        "電源選單的開機改成開機中也能按（M1）",
+        time="6m",
+    ),
+    Mutation(
+        "detail-tab-error", "detailTabsNoError", "student", "frontend/bombadil/lib/fixtures.ts",
+        r"\/specs$/,",
+        r"\/specs-disabled$/,",
+        "拿掉規格分頁的 fixture，分頁顯示錯誤狀態（M2）",
+        exit_early=False,  # 打到真後端的錯誤回應會先讓 5xx／4xx 規則違反
+        time="6m",
+    ),
+    Mutation(
+        "quota-uncapped", "specSlidersWithinQuota", "student", "frontend/src/pages/personal/resources/detail/SpecificationsTab.jsx",
+        "const quotaLeft = quotaRemaining(quotaUsage);",
+        "const quotaLeft = quotaRemaining(null);",
+        "規格滑桿不受剩餘配額限制（M3）",
+        time="6m",
+    ),
+    Mutation(
+        "disk-shrinkable", "specSlidersWithinQuota", "student", "frontend/src/pages/personal/resources/detail/SpecificationsTab.jsx",
+        "const diskMin = currentDisk || 1;",
+        "const diskMin = 1;",
+        "磁碟滑桿下限改成 1，可以縮小（M3）",
+        time="6m",
+    ),
+    Mutation(
+        "shared-manageable", "sharedMachineNoOwnerTabs", "student", "frontend/src/pages/personal/resources/detail/ResourceDetailPage.jsx",
+        'const isShared = access?.access_role === "shared";',
+        "const isShared = false;",
+        "被分享的機器當成自己的，顯示規格、操作紀錄等擁有者分頁（M4）",
+        time="6m",
+    ),
+    Mutation(
+        "search-blank", "listNotBlankAfterSearch", "admin", "frontend/src/pages/system/admin/AdminPage.jsx",
+        ") : visibleUsers.length === 0 ? (\n          <EmptyState",
+        ") : visibleUsers.length === 0 ? (query.trim() ? null :\n          <EmptyState",
+        "使用者清單搜尋不到時不顯示 EmptyState，清單區一片空白（A2）",
+        time="6m",
+    ),
 ]
 
 
 def run(m: Mutation, time: str) -> dict:
     path = REPO / m.file
     original = path.read_text(encoding="utf-8")
-    if original.count(m.old) != 1:
+    pairs = [(m.old, m.new), *m.extra]
+    if any(original.count(old) != 1 for old, _ in pairs):
         return {"name": m.name, "result": "ERROR", "detail": f"{m.file} 找不到唯一的替換點"}
+    mutated = original
+    for old, new in pairs:
+        mutated = mutated.replace(old, new)
     try:
-        path.write_text(original.replace(m.old, m.new), encoding="utf-8")
+        path.write_text(mutated, encoding="utf-8")
         args = [str(REPO / "scripts/bombadil/run.sh"), m.spec, m.time or time]
         if m.rule != "audit" and m.exit_early:
             args.append("--exit-on-violation")

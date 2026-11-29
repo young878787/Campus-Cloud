@@ -27,16 +27,20 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "frontend/bombadil/lib/fixtures.ts"
 
-# 測試帳號擁有的兩台機器：101 是 VM、102 是 LXC；103 是班級機器（唯讀）
+# 測試帳號擁有的兩台機器：101 是 VM、102 是 LXC；103 是班級機器（唯讀）；
+# 104 是別人分享給測試帳號的機器（M4：不顯示管理分頁）。104 只出現在「我的機器」，不放拓撲與管理員清單，
+# 避免改變防火牆與 admin 的探索
 MACHINES = [
     {"vmid": 101, "name": "web-101", "type": "qemu", "status": "running", "ip": "10.0.0.101"},
     {"vmid": 102, "name": "db-102", "type": "lxc", "status": "stopped", "ip": "10.0.0.102"},
+    {"vmid": 104, "name": "shared-104", "type": "qemu", "status": "running", "ip": "10.0.0.104", "shared": True},
 ]
+OWNED = [m for m in MACHINES if not m.get("shared")]
 VMIDS = "|".join(str(m["vmid"]) for m in MACHINES)
 
 
 def resource(m: dict) -> dict:
-    return {
+    r = {
         "vmid": m["vmid"],
         "name": m["name"],
         "status": m["status"],
@@ -62,6 +66,12 @@ def resource(m: dict) -> dict:
         "machine_kind": "personal",
         "public_urls": [],
     }
+    if m.get("shared"):
+        # 同後端 resource_service._mark_shared
+        r |= {"access_role": "shared", "machine_kind": "shared", "can_manage": False, "can_delete": False,
+              "can_request_spec_change": False, "can_extend": False,
+              "owner_email": "owner@example.com", "owner_name": "Fixture Owner"}
+    return r
 
 
 TOPOLOGY = {
@@ -70,7 +80,7 @@ TOPOLOGY = {
         *[
             {"vmid": m["vmid"], "name": m["name"], "node_type": "vm", "vm_type": m["type"], "status": m["status"], "ip_address": m["ip"],
              "firewall_enabled": True, "position_x": 300 * (i + 1), "position_y": 80, "can_manage": True, "machine_kind": "personal"}
-            for i, m in enumerate(MACHINES)
+            for i, m in enumerate(OWNED)
         ],
         {"vmid": 103, "name": "class-103", "node_type": "vm", "vm_type": "lxc", "status": "stopped", "ip_address": "10.0.0.103",
          "firewall_enabled": True, "position_x": 450, "position_y": 380, "can_manage": False, "machine_kind": "teaching_class",
@@ -100,18 +110,23 @@ ENDPOINTS: list[tuple[str, str, object]] = [
     ("/api/v1/resources/{vmid}/snapshots", rf"^/api/v1/resources/({VMIDS})/snapshots$", None),
     ("/api/v1/resources/{vmid}/backup-capability", rf"^/api/v1/resources/({VMIDS})/backup-capability$", None),
     ("/api/v1/resources/{vmid}/backups", rf"^/api/v1/resources/({VMIDS})/backups$", None),
-    ("/api/v1/resources/{vmid}/specs", rf"^/api/v1/resources/({VMIDS})/specs$", None),
+    # 規格用接近真實的值：磁碟目前大小要大於 1，M3「磁碟下限＝目前大小」才分得出來
+    ("/api/v1/resources/{vmid}/specs", rf"^/api/v1/resources/({VMIDS})/specs$",
+     {"vmid": 101, "resource_type": "qemu", "cpu_cores": 2, "memory_mb": 2048, "disk_gb": 20}),
     ("/api/v1/resources/{vmid}/boot-options", rf"^/api/v1/resources/({VMIDS})/boot-options$", None),
     ("/api/v1/resources/{vmid}/iso-images", rf"^/api/v1/resources/({VMIDS})/iso-images$", None),
     ("/api/v1/resources/{vmid}/credentials", rf"^/api/v1/resources/({VMIDS})/credentials$", None),
     ("/api/v1/resources/{vmid}/shares", rf"^/api/v1/resources/({VMIDS})/shares$", []),
     ("/api/v1/resources/{vmid}/ssh-key", rf"^/api/v1/resources/({VMIDS})/ssh-key$", None),
     ("/api/v1/resources/{vmid}/template-manual", rf"^/api/v1/resources/({VMIDS})/template-manual$", None),
+    # 手冊清單裡的假檔案：下載不 fixture 的話會打到真後端、找不到範本回 403（G4 基準，2026-11-27 使用者決定補 fixture）
+    ("/api/v1/resources/{vmid}/template-manual/{attachment_id}/download",
+     rf"^/api/v1/resources/({VMIDS})/template-manual/[^/]+/download$", "fixture manual"),
     ("/api/v1/firewall/{vmid}/rules", rf"^/api/v1/firewall/({VMIDS})/rules$", None),
     ("/api/v1/firewall/{vmid}/options", rf"^/api/v1/firewall/({VMIDS})/options$", None),
     ("/api/v1/firewall/{vmid}/topology", rf"^/api/v1/firewall/({VMIDS})/topology$", TOPOLOGY),
     # 管理員頁面
-    ("/api/v1/resources/", r"^/api/v1/resources/$", [resource(m) for m in MACHINES]),
+    ("/api/v1/resources/", r"^/api/v1/resources/$", [resource(m) for m in OWNED]),
     ("/api/v1/audit-logs/resources/{vmid}", rf"^/api/v1/audit-logs/resources/({VMIDS})$", None),
     ("/api/v1/gpu/mappings", r"^/api/v1/gpu/mappings$", None),
     ("/api/v1/monitoring/overview", r"^/api/v1/monitoring/overview$", None),

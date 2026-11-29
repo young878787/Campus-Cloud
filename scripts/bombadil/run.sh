@@ -49,6 +49,8 @@ CHROME="${CHROME:-$HOME/Library/Caches/ms-playwright/chromium-1148/chrome-mac/Ch
 export CHROME
 
 OUT="$H/runs/$(date +%Y%m%d-%H%M%S)-$SPEC_NAME"
+# 目錄以秒命名：同一秒內連續啟動（例如 mutation 一啟動就失敗）會撞名，等到下一秒再取
+while [ -e "$OUT" ]; do sleep 1; OUT="$H/runs/$(date +%Y%m%d-%H%M%S)-$SPEC_NAME"; done
 mkdir -p "$OUT"
 MARK="$("$STACK_SH" audit-mark)"
 log "spec=$SPEC_NAME time=$TIME out=$OUT"

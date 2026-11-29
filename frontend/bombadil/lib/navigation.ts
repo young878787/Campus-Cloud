@@ -41,6 +41,27 @@ export const freshTabs = extract((s) => {
     .filter((r) => r.w > 0 && r.h > 0);
 });
 
+/**
+ * 最上層 modal（aria-modal=true）的位置，沒開就是 null。modal 開著時隨機點擊多半落在遮罩上把它關掉，
+ * 裡面的按鈕（例如確認框的取消）幾乎點不到：admin 3 分鐘確認框開了 3 次，取消鈕一次都沒按到（計畫 G7）。
+ */
+export const modalRect = extract((s) => {
+  const el = Array.from(s.document.querySelectorAll('[aria-modal="true"]')).pop();
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+});
+
+/**
+ * 畫面上有「載入中」（LoadingState：role=status 裡的方塊動畫）。探索遇到時先等它結束，像使用者一樣：
+ * 不等的話幾百毫秒就換頁，「載入中一直不結束」永遠觀察不到（計畫 G6；比對規則見 properties/common.ts）。
+ */
+export const loadingShown = extract((s) =>
+  Array.from(s.document.querySelectorAll('[role="status"]')).some(
+    (el) => !!el.querySelector('[class*="loader"]') && (el as HTMLElement).getClientRects().length > 0,
+  ),
+);
+
 export const onLogin = extract(
   (s) => s.window.location.pathname === "/login" && !!s.document.querySelector("form input[type=password]"),
 );
@@ -67,6 +88,32 @@ export const loginAs = registerCustomAction("loginAs", async (document, window, 
   set(pass, password);
   (form.querySelector("button[type=submit]") as HTMLButtonElement | null)?.click();
   await new Promise((r) => setTimeout(r, 1500));
+});
+
+/** 主區有看得到的列表搜尋框（ToolbarSearch：label 裡的放大鏡圖示＋input） */
+export const hasListSearch = extract((s) =>
+  Array.from(s.document.querySelectorAll("aside ~ main label input")).some(
+    (el) =>
+      el.parentElement?.querySelector('[class*="material-icons"]')?.textContent?.trim() === "search" &&
+      (el as HTMLElement).getClientRects().length > 0,
+  ),
+);
+
+/**
+ * 在列表搜尋框填入關鍵字（A2）。隨機探索要先點中輸入框才會打字，3 分鐘實測 admin 一次都沒搜尋過；
+ * 關鍵字有會命中的也有不會命中的，兩種結果畫面都會走到。React 受控 input 的寫法同 loginAs。
+ */
+export const SEARCH_TERMS = ["UI", "student", "zzz-no-match", ""];
+export const typeSearch = registerCustomAction("typeSearch", async (document, window, text: string) => {
+  const input = Array.from(document.querySelectorAll("aside ~ main label input")).find(
+    (el) =>
+      el.parentElement?.querySelector('[class*="material-icons"]')?.textContent?.trim() === "search" &&
+      (el as HTMLElement).getClientRects().length > 0,
+  ) as HTMLInputElement | undefined;
+  if (!input) return;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  setter.call(input, text);
+  input.dispatchEvent(new window.Event("input", { bubbles: true }));
 });
 
 /** SPA 內跳轉（不重新載入頁面，L3 防護不會掉） */

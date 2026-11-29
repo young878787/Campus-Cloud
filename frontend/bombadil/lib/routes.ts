@@ -9,12 +9,13 @@ export const ACCOUNTS: Record<Role, { email: string; password: string }> = {
   admin: { email: "admin@example.com", password: "UiTest-Admin-1234" },
 };
 
-/** 所有登入後角色都能進的頁面（101 / 102 是 fixtures 裡的機器） */
+/** 所有登入後角色都能進的頁面（101 / 102 是 fixtures 裡自己的機器，104 是別人分享的） */
 const COMMON = [
   "/dashboard",
   "/my-resources",
   "/my-resources/101",
   "/my-resources/102",
+  "/my-resources/104",
   "/my-requests",
   "/quick-create",
   "/account",

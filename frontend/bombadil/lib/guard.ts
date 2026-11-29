@@ -97,3 +97,10 @@ export const http5xx = extract((s) =>
     .filter((e) => typeof e.responseStatus === "number" && e.responseStatus >= 500 && e.name.includes("/api/"))
     .map((e) => `${e.responseStatus} ${new URL(e.name).pathname}`),
 );
+
+/** 本頁 /api 回應中 4xx 的清單（G4；L3 擋下回的 409 與 fixture 是程式產生的回應，不在 resource timing 裡） */
+export const http4xx = extract((s) =>
+  (s.window.performance.getEntriesByType("resource") as any[])
+    .filter((e) => typeof e.responseStatus === "number" && e.responseStatus >= 400 && e.responseStatus < 500 && e.name.includes("/api/"))
+    .map((e) => `${e.responseStatus} ${new URL(e.name).pathname}`),
+);
