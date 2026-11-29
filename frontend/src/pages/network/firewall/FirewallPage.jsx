@@ -158,6 +158,19 @@ export default function FirewallPage() {
     [flowWrapEl, toolbarEl, filterBarEl].forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [flowWrapEl, toolbarEl, filterBarEl]);
+  /* 畫布有沒有大小：0×0（還沒排版或被隱藏）時做有動畫的 fitView，d3-zoom 的縮放插值會算出 NaN，
+     整張圖的 viewport 變成 NaN（Bombadil B6）。這時先不縮放，等畫布有大小再補做 */
+  const [flowSized, setFlowSized] = useState(false);
+  const flowSizedRef = useRef(false);
+  flowSizedRef.current = flowSized;
+  useEffect(() => {
+    if (!flowWrapEl || typeof ResizeObserver === "undefined") return undefined;
+    const check = () => setFlowSized(flowWrapEl.clientWidth > 0 && flowWrapEl.clientHeight > 0);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(flowWrapEl);
+    return () => observer.disconnect();
+  }, [flowWrapEl]);
   const connDialog    = useDialogPresence(showDialog);
   /* 關閉細項面板時先播 0.22s 滑出動畫再卸載，時長需與 SCSS 的 panelOut 一致 */
   const rulesPanel    = useDialogPresence(selectedNode, 220);
@@ -294,13 +307,13 @@ export default function FirewallPage() {
     expandGroup, toggleGroup, layoutVersion,
   ]);
 
-  /* 重建後全部節點都量到尺寸（dimension 變更回填 measured）才縮放到全貌 */
+  /* 重建後全部節點都量到尺寸（dimension 變更回填 measured）、畫布也有大小，才縮放到全貌 */
   useEffect(() => {
-    if (!pendingFitRef.current || nodes.length === 0) return;
+    if (!pendingFitRef.current || nodes.length === 0 || !flowSized) return;
     if (!nodes.every((n) => n.hidden || (n.measured?.width && n.measured?.height))) return;
     pendingFitRef.current = false;
     rfInstance.current?.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, duration: 250 });
-  }, [nodes]);
+  }, [nodes, flowSized]);
 
   /* ── 自動排列 ── */
   const autoArrange = useCallback(() => {
@@ -335,7 +348,9 @@ export default function FirewallPage() {
         pendingLayout.current.clear();
         const layoutNodes = arranged.map((n) => toLayoutEntry(n, GATEWAY_KEY));
         saveLayout(layoutNodes).catch(() => {});
-        rfInstance.current?.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, duration: 400 });
+        /* 畫布 0×0 時交給上面的 effect，有大小後再縮放 */
+        if (flowSizedRef.current) rfInstance.current?.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, duration: 400 });
+        else pendingFitRef.current = true;
       }, 50);
 
       return arranged;
