@@ -23,7 +23,7 @@ MAX_MODEL_LABELS = 100
 OTHER_MODEL = "other"
 UNKNOWN_MODEL = "unknown"
 REQUEST_TYPES = frozenset({
-    "chat_completion", "completion", "response", "ai_nav", "ai_help",
+    "chat_completion", "completion", "response", "embedding", "ai_nav", "ai_help",
     "pve_chat", "pve_chat_adherence", "contextual_help_adherence",
     "chat", "chat_adherence", "recommend", "recommend_adherence",
     "teacher_judge_chat",
