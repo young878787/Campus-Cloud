@@ -35,6 +35,10 @@
   display: flex;
   align-items: center;
   gap: $spacing-8;
+  /* 寬度上限給裡面的切換器（max-width: 100%）參照：沒有上限時寬度跟著內容走，
+     手機寬度下切換器不會收成下拉、整頁被撐出水平捲動 */
+  min-width: 0;
+  max-width: 100%;
 
   /* 分頁沒有工具時不佔位 */
   &:empty {

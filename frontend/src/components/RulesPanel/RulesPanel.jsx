@@ -223,6 +223,7 @@ export default function RulesPanel({ node, onClose, onChanged, closing = false, 
                       ) : (
                         <>
                           <Switch
+                            data-bombadil="danger"
                             checked={rule.enable !== 0}
                             onChange={() => handleToggle(rule)}
                             disabled={busy || rulesRefreshing}

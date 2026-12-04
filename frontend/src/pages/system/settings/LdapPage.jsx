@@ -4,6 +4,7 @@ import styles from "./settings.module.scss";
 import MIcon from "../../../components/MIcon";
 import ErrorState from "../../../components/ErrorState/ErrorState";
 import LoadingState from "../../../components/LoadingState/LoadingState";
+import NumberInput from "../../../components/NumberInput/NumberInput";
 import PageHeader from "../../../components/PageHeader/PageHeader";
 import { LdapConfigService } from "../../../services/ldapConfig";
 import { useLdapConfigCacheUpdater, useLdapConfigQuery } from "../../../queries/ldapConfig";
@@ -157,12 +158,12 @@ function LdapForm() {
           </label>
           <label className={styles.field}>
             <span>{t("LdapTab.connectTimeoutSeconds")}</span>
-            <input
-              type="number"
+            {/* 清空或亂打時離開欄位會回到原值；直接拿 valueAsNumber 會把 NaN 放進表單與存檔內容 */}
+            <NumberInput
               min={1}
               max={60}
               value={form.connect_timeout_seconds}
-              onChange={(e) => setField("connect_timeout_seconds", e.target.valueAsNumber)}
+              onCommit={(n) => setField("connect_timeout_seconds", n)}
             />
           </label>
         </div>
@@ -284,6 +285,7 @@ function LdapForm() {
           </button>
         )}
         <button
+          data-bombadil="danger"
           type="button"
           className={styles.btnSecondary}
           onClick={handleTest}
@@ -292,7 +294,7 @@ function LdapForm() {
           <MIcon name="wifi_tethering" size={16} />
           {testing ? t("LdapTab.testing") : t("LdapTab.testConnection")}
         </button>
-        <button type="submit" className={styles.btnPrimary} disabled={!dirty || saving}>
+        <button data-bombadil="danger" type="submit" className={styles.btnPrimary} disabled={!dirty || saving}>
           {saving ? t("LdapTab.saving") : t("LdapTab.saveConfig")}
         </button>
       </div>
